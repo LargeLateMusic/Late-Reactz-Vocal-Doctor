@@ -1,1 +1,32 @@
-
+name: Build plugin (Mac)
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up the build
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build AU and VST3
+        run: cmake --build build --config Release --target LateReactzVocalDoctor_AU --target LateReactzVocalDoctor_VST3 -j 4
+      - name: Validate with auval
+        continue-on-error: true
+        run: |
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Vdoc Lrtz
+      - name: Sign and zip
+        run: |
+          mkdir -p out
+          AU=$(find build -name "*.component" -type d | head -n 1)
+          VST3=$(find build -name "*.vst3" -type d | head -n 1)
+          codesign --force --deep --sign - "$AU"
+          codesign --force --deep --sign - "$VST3"
+          ditto -c -k --keepParent "$AU" out/LateReactzVocalDoctor-AudioUnit.zip
+          ditto -c -k --keepParent "$VST3" out/LateReactzVocalDoctor-VST3.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LateReactzVocalDoctor-Mac
+          path: out/*.zip
